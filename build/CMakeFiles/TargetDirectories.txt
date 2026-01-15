@@ -1,0 +1,5 @@
+C:/Users/PC/Desktop/PhoneBook/build/CMakeFiles/phonebook.dir
+C:/Users/PC/Desktop/PhoneBook/build/CMakeFiles/edit_cache.dir
+C:/Users/PC/Desktop/PhoneBook/build/CMakeFiles/rebuild_cache.dir
+C:/Users/PC/Desktop/PhoneBook/build/CMakeFiles/phonebook_autogen_timestamp_deps.dir
+C:/Users/PC/Desktop/PhoneBook/build/CMakeFiles/phonebook_autogen.dir

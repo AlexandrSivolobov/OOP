@@ -4,10 +4,43 @@
 #include <QTextStream>
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QDebug> // Добавлен для отладки
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
+    // Подключаемся к базе данных PostgreSQL
+    if (!dbManager.connectToDatabase("localhost", "phonebook_db", "postgres", "r14kop0")) {
+        QMessageBox::warning(this, "Предупреждение",
+                             "Не удалось подключиться к базе данных PostgreSQL.\n"
+                             "Данные будут сохраняться только в текстовый файл.");
+        qDebug() << "❌ Не удалось подключиться к базе данных";
+    } else {
+        qDebug() << "✅ Подключение к базе данных успешно";
+
+        // Создаем таблицы если они не существуют
+        if (!dbManager.createTables()) {
+            QMessageBox::warning(this, "Ошибка", "Не удалось создать таблицы в базе данных!");
+            qDebug() << "❌ Не удалось создать таблицы";
+        } else {
+            qDebug() << "✅ Таблицы созданы успешно";
+
+            // Загружаем контакты из базы данных при запуске (если таблица не пустая)
+            auto dbContacts = dbManager.getAllContacts();
+            qDebug() << "📊 Количество контактов в базе данных:" << static_cast<int>(dbContacts.size());
+
+            if (!dbContacts.empty()) {
+                phonebook = PhoneBook();
+                for (const auto& contact : dbContacts) {
+                    phonebook.addContact(contact);
+                }
+                qDebug() << "✅ Контакты загружены из базы данных";
+            } else {
+                qDebug() << "ℹ️ База данных пуста";
+            }
+        }
+    }
+
     setupUI();
     populateTable();
 }
@@ -227,11 +260,31 @@ void MainWindow::onAddContact()
             emailEdit->text().toStdString(),
             phoneEdit->text().toStdString()
             );
+
+        // Сохраняем в файл
         phonebook.addContact(contact);
+        phonebook.saveToFile("contacts.txt");
+
+        // Сохраняем в базу данных
+        if (dbManager.isConnected()) {
+            bool success = dbManager.saveContact(contact);
+            if (success) {
+                qDebug() << "✅ Контакт успешно сохранен в базу данных";
+                QMessageBox::information(this, "Успех", "Контакт успешно добавлен!\nФайл: ✓\nБаза данных: ✓");
+            } else {
+                qDebug() << "❌ Ошибка сохранения в базу данных";
+                QMessageBox::warning(this, "Ошибка", "Контакт добавлен в файл, но не сохранен в базу данных!");
+            }
+        } else {
+            qDebug() << "ℹ️ База данных не подключена, сохранение только в файл";
+            QMessageBox::information(this, "Успех", "Контакт успешно добавлен!\nФайл: ✓\nБаза данных: ✗ (не подключена)");
+        }
+
         populateTable();
         clearForm();
     } catch (const std::exception& e) {
         QMessageBox::warning(this, "Ошибка", QString::fromStdString(e.what()));
+        qDebug() << "❌ Исключение при добавлении контакта:" << e.what();
     }
 }
 
@@ -254,11 +307,33 @@ void MainWindow::onEditContact()
             emailEdit->text().toStdString(),
             phoneEdit->text().toStdString()
             );
+
+        // Обновляем в файле
         phonebook.editContact(currentEditIndex, contact);
+        phonebook.saveToFile("contacts.txt");
+
+        // Обновляем в базе данных
+        if (dbManager.isConnected()) {
+            // Получаем ID контакта из базы данных (нужно реализовать метод для получения ID)
+            // Для упрощения можно перезагрузить все контакты из БД или использовать временный подход
+            bool success = dbManager.updateContact(currentEditIndex + 1, contact); // предполагая, что ID = index + 1
+            if (success) {
+                qDebug() << "✅ Контакт успешно обновлен в базе данных";
+                QMessageBox::information(this, "Успех", "Контакт успешно обновлен!\nФайл: ✓\nБаза данных: ✓");
+            } else {
+                qDebug() << "❌ Ошибка обновления в базе данных";
+                QMessageBox::warning(this, "Ошибка", "Контакт обновлен в файле, но не в базе данных!");
+            }
+        } else {
+            qDebug() << "ℹ️ База данных не подключена, обновление только в файл";
+            QMessageBox::information(this, "Успех", "Контакт успешно обновлен!\nФайл: ✓\nБаза данных: ✗ (не подключена)");
+        }
+
         populateTable();
         clearForm();
-    } catch (const std::exception& e) {
+    } catch ( const std::exception& e) {
         QMessageBox::warning(this, "Ошибка", QString::fromStdString(e.what()));
+        qDebug() << "❌ Исключение при редактировании контакта:" << e.what();
     }
 }
 
@@ -274,7 +349,25 @@ void MainWindow::onDeleteContact()
                                        QMessageBox::Yes | QMessageBox::No);
 
     if (result == QMessageBox::Yes) {
+        // Удаляем из файла
         phonebook.removeContact(currentEditIndex);
+        phonebook.saveToFile("contacts.txt");
+
+        // Удаляем из базы данных
+        if (dbManager.isConnected()) {
+            bool success = dbManager.deleteContact(currentEditIndex + 1); // предполагая, что ID = index + 1
+            if (success) {
+                qDebug() << "✅ Контакт успешно удален из базы данных";
+                QMessageBox::information(this, "Успех", "Контакт успешно удален!\nФайл: ✓\nБаза данных: ✓");
+            } else {
+                qDebug() << "❌ Ошибка удаления из базы данных";
+                QMessageBox::warning(this, "Ошибка", "Контакт удален из файла, но не из базы данных!");
+            }
+        } else {
+            qDebug() << "ℹ️ База данных не подключена, удаление только из файла";
+            QMessageBox::information(this, "Успех", "Контакт успешно удален!\nФайл: ✓\nБаза данных: ✗ (не подключена)");
+        }
+
         populateTable();
         clearForm();
     }
@@ -288,50 +381,48 @@ void MainWindow::onSearch()
         return;
     }
 
-    // Создаем временный PhoneBook для результатов поиска
-    PhoneBook searchResults;
-    const auto& contacts = phonebook.getContacts();
-
-    for (const auto& contact : contacts) {
-        if (QString::fromStdString(contact.getLastName()).contains(query, Qt::CaseInsensitive) ||
-            QString::fromStdString(contact.getFirstName()).contains(query, Qt::CaseInsensitive) ||
-            QString::fromStdString(contact.getMiddleName()).contains(query, Qt::CaseInsensitive) ||
-            QString::fromStdString(contact.getEmail()).contains(query, Qt::CaseInsensitive)) {
-            searchResults.addContact(contact);
+    // Сначала пытаемся выполнить поиск в базе данных
+    if (dbManager.isConnected()) {
+        auto searchResults = dbManager.searchContacts(query);
+        qDebug() << "🔍 Найдено контактов в базе данных:" << static_cast<int>(searchResults.size());
+        phonebook = PhoneBook();
+        for (const auto& contact : searchResults) {
+            phonebook.addContact(contact);
         }
-    }
+    } else {
+        // Если нет подключения к БД, ищем в файле
+        PhoneBook searchResults;
+        const auto& contacts = phonebook.getContacts();
 
-    // Сохраняем текущее состояние и отображаем результаты
-    tableWidget->setRowCount(0);
-    const auto& results = searchResults.getContacts();
-
-    for (const auto& contact : results) {
-        int row = tableWidget->rowCount();
-        tableWidget->insertRow(row);
-
-        tableWidget->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(contact.getLastName())));
-        tableWidget->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(contact.getFirstName())));
-        tableWidget->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(contact.getMiddleName())));
-        tableWidget->setItem(row, 3, new QTableWidgetItem(QString::fromStdString(contact.getAddress())));
-        tableWidget->setItem(row, 4, new QTableWidgetItem(QString::fromStdString(contact.getBirthDate())));
-        tableWidget->setItem(row, 5, new QTableWidgetItem(QString::fromStdString(contact.getEmail())));
-
-        QString phones;
-        const auto& phoneNumbers = contact.getPhoneNumbers();
-        for (size_t i = 0; i < phoneNumbers.size(); ++i) {
-            phones += QString::fromStdString(phoneNumbers[i]);
-            if (i < phoneNumbers.size() - 1) {
-                phones += ", ";
+        for (const auto& contact : contacts) {
+            if (QString::fromStdString(contact.getLastName()).contains(query, Qt::CaseInsensitive) ||
+                QString::fromStdString(contact.getFirstName()).contains(query, Qt::CaseInsensitive) ||
+                QString::fromStdString(contact.getMiddleName()).contains(query, Qt::CaseInsensitive) ||
+                QString::fromStdString(contact.getEmail()).contains(query, Qt::CaseInsensitive)) {
+                searchResults.addContact(contact);
             }
         }
-        tableWidget->setItem(row, 6, new QTableWidgetItem(phones));
+        phonebook = searchResults;
+        qDebug() << "🔍 Найдено контактов в файле:" << static_cast<int>(searchResults.size());
     }
+
+    populateTable();
 }
 
 void MainWindow::onSort()
 {
     int fieldIndex = sortFieldCombo->currentIndex();
+
+    // Сортируем в файле
     phonebook.sortByField(fieldIndex);
+    phonebook.saveToFile("contacts.txt");
+
+    // Сортируем в базе данных (если подключена)
+    if (dbManager.isConnected()) {
+        // Реализация сортировки в базе данных через SQL ORDER BY
+        // Это потребует изменения метода populateTable для загрузки отсортированных данных из БД
+    }
+
     populateTable();
 }
 
@@ -376,7 +467,7 @@ void MainWindow::onLoadFromFile()
             return;
         }
 
-        phonebook = PhoneBook(); // Очищаем текущие контакты
+        phonebook = PhoneBook(); // Очищаем текущие контакты в памяти
 
         QTextStream in(&file);
         while (!in.atEnd()) {
@@ -393,6 +484,21 @@ void MainWindow::onLoadFromFile()
         }
 
         file.close();
+
+        // Сохраняем загруженные контакты в базу данных
+        if (dbManager.isConnected()) {
+            // ❌ НЕ ОЧИЩАЕМ всю базу данных!
+            // ✅ Просто добавляем новые контакты
+
+            const auto& contacts = phonebook.getContacts();
+            qDebug() << "💾 Добавляем" << static_cast<int>(contacts.size()) << "контактов в базу данных";
+
+            for (const auto& contact : contacts) {
+                dbManager.saveContact(contact);
+            }
+            qDebug() << "✅ Контакты из файла добавлены в базу данных";
+        }
+
         populateTable();
         clearForm();
         QMessageBox::information(this, "Успех", "Контакты успешно загружены!");

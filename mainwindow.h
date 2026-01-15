@@ -12,7 +12,14 @@
 #include <QFileDialog>
 #include <QMessageBox>
 
+// Подключаем Qt SQL модули
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QSqlError>
+
+// Подключаем оба класса: PhoneBook (для файлов) и DatabaseManager (для БД)
 #include "phonebook.h"
+#include "database.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -44,7 +51,10 @@ private:
     void updateContactFromForm(Contact& contact);
     void fillFormFromContact(const Contact& contact);
 
-    PhoneBook phonebook;
+    // Оба хранилища данных
+    PhoneBook phonebook;        // Для работы с текстовыми файлами
+    DatabaseManager dbManager;  // Для работы с PostgreSQL
+
     QTableWidget* tableWidget;
 
     // Поля формы

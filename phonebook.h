@@ -4,10 +4,11 @@
 #include "contact.h"
 #include <vector>
 #include <string>
-#include <functional>
+
 
 class PhoneBook {
 public:
+    PhoneBook(const std::vector<Contact>& contacts) : contacts(contacts) {}
     PhoneBook();
 
     void addContact(const Contact& contact);
@@ -21,6 +22,7 @@ public:
 
     bool saveToFile(const std::string& filename) const;
     bool loadFromFile(const std::string& filename);
+    size_t size() const { return contacts.size(); }
 
 private:
     std::vector<Contact> contacts;
